@@ -144,14 +144,17 @@ def http_json(url, timeout=40):
 
 
 def is_good(d):
-    """已有内容是否达到新版标准（够具体 + 有避雷）。"""
+    """已有内容是否够用。
+
+    2026-12-10 调整：原标准「释义>=25字 且 必须有避雷」过严——
+    已补的 130 条几乎都是 18~22 字、无避雷，于是每天被 --force 全量重跑，
+    补完仍不合格，第二天再跑一遍。一个月白烧约 8 元，内容却一个字没变好。
+    现在：释义 >=18 字即可用；避雷改成"有就更好，没有不算不合格"。
+    """
     if not isinstance(d, dict):
         return False
     mean = str(d.get("mean") or "").strip()
-    avoid = str(d.get("avoid") or "").strip()
-    if len(mean) < 25:
-        return False
-    if not avoid:
+    if len(mean) < 18:
         return False
     return True
 

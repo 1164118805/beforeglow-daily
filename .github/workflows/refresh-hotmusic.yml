@@ -2,8 +2,9 @@ name: Refresh hot music and topics
 
 on:
   schedule:
-    # 17:30 Asia/Shanghai (UTC+8) = 09:30 UTC
-    - cron: '30 9 * * *'   # 17:30 北京
+    # 16:30 Asia/Shanghai (UTC+8) = 08:30 UTC
+    # 错开 enrich-topics 的 09:30，避免两个任务同时 git push 撞车（曾连续失败）
+    - cron: '30 8 * * *'   # 16:30 北京
   workflow_dispatch:
 
 permissions:

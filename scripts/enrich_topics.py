@@ -214,7 +214,21 @@ def load_pool():
     return items
 
 
-def ai_batch(chunk, old_map, timeout=60, kind="openai"):
+# ── 简化档：热榜 / 话题 / 词汇 只写两句 + 一句用法（2026-12-12）──
+# 光在 SYS 里"劝"模型少写没用（实测仍按全套输出，单批 124 秒、顶满 2200 token）。
+# 改成按类型分批 + 两套提示词，从结构上逼它少写。
+SYS_LITE = (
+    "你是中文直播编导。给你一批「热榜新闻标题 / 聊天话题 / 直播口头语」。\n"
+    "每条只写两样，不要多写：\n"
+    "mean＝两句话。第一句说清「是什么」（发生了什么 / 在聊什么），"
+    "第二句说「为什么值得聊」（为什么上榜 / 为什么观众想接）。\n"
+    "ex＝「你：<一句能直接念出口的话>」。只有完全确定怎么开口时才写；"
+    "拿不准、或要编背景才说得通，就留空字符串。\n"
+    "只输出纯 JSON 数组，每条形如 {\"t\":\"原词\",\"mean\":\"...\",\"ex\":\"...\"}。\n"
+    "绝对不要输出 from / tone / scene / avoid / seg / detail 这些字段。\n"
+)
+
+def ai_batch(chunk, old_map, timeout=60, kind="openai", sys_prompt=None):
     """chunk: [{t,k,o,r}] -> {t:{mean,from,tone,scene,ex}}"""
     payload = []
     for x in chunk:
@@ -228,7 +242,7 @@ def ai_batch(chunk, old_map, timeout=60, kind="openai"):
     body = {
         "model": AI_MODEL,
         "messages": [
-            {"role": "system", "content": SYS},
+            {"role": "system", "content": sys_prompt or SYS},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ],
         "temperature": 0.6,
@@ -357,6 +371,11 @@ def main():
     done, fail = 0, 0
     t0 = time.time()
     _bs = 4 if _KIND == "ddg" else BATCH
+    # 2026-12-12：按类型分组——热梗先用全套写（质量优先），其余只写两句。
+    _hot = [x for x in items if str(x.get("k") or "") == "热梗"]
+    _rest = [x for x in items if str(x.get("k") or "") != "热梗"]
+    items = _hot + _rest
+    print("split: 热梗 %d 条（全套） / 其他 %d 条（两句）" % (len(_hot), len(_rest)))
     for i in range(0, len(items), _bs):
         chunk = items[i:i + _bs]
         if time.time() - t0 > DEADLINE:
@@ -364,7 +383,9 @@ def main():
             break
         for attempt in range(2):
             try:
-                got = ai_batch(chunk, old_map, timeout=150, kind=_KIND)
+                _is_hot = all(str(x.get("k") or "") == "热梗" for x in chunk)
+                got = ai_batch(chunk, old_map, timeout=150, kind=_KIND,
+                               sys_prompt=(SYS if _is_hot else SYS_LITE))
                 for t, rec in got.items():
                     old_map[t] = rec
                 done += len(got)

@@ -619,7 +619,10 @@ def main():
         lst = ai_enrich(lst)
         token = (os.environ.get("LLM_API_KEY") or "").strip() or os.environ.get("GITHUB_TOKEN")
         if token:
-            missing = [x for x in lst if not x.get("from") or not x.get("ex")]
+            # 2026-12-15 省钱：只给"确认是梗"的补 from/ex。
+            # invalid=新闻/广告（后面要剔的）、unknown=拿不准（字段已清空显示待补充）——这两类补了也用不上。
+            missing = [x for x in lst if not x.get("invalid") and not x.get("unknown")
+                       and (not x.get("from") or not x.get("ex"))]
             if missing:
                 print("AI second pass for", len(missing), "items")
                 _ai_fill(token, missing)
